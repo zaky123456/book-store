@@ -1,0 +1,317 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User Model
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password      String
+  name          String?
+  phone         String?
+  avatar        String?
+  role          Role     @default(CUSTOMER)
+  verified      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  addresses     Address[]
+  carts         Cart[]
+  orders        Order[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  
+  @@map("users")
+}
+
+// Category Model
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  books       BookCategory[]
+  
+  @@map("categories")
+}
+
+// Book Model
+model Book {
+  id              String   @id @default(cuid())
+  title           String
+  slug            String   @unique
+  author          String
+  isbn            String?  @unique
+  publisher       String
+  publishDate     DateTime?
+  language        String   @default("Bahasa Indonesia")
+  pages           Int?
+  description     String?
+  longDescription String?
+  weight          Float?   // in grams
+  dimensions      String?  // e.g., "20cm x 14cm x 2cm"
+  coverImage      String?
+  coverType       CoverType @default(SOFTCOVER)
+  paperType       String?
+  price           Int      // in IDR
+  originalPrice   Int?     // for discount calculation
+  discount        Int?     // discount percentage
+  rating          Float    @default(0)
+  reviewCount     Int      @default(0)
+  isActive        Boolean  @default(true)
+  isFeatured      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  categories      BookCategory[]
+  inventory       Inventory?
+  cartItems       CartItem[]
+  orderItems      OrderItem[]
+  reviews         Review[]
+  wishlists       Wishlist[]
+  
+  @@map("books")
+}
+
+// Book-Category Many-to-Many Relationship
+model BookCategory {
+  id         String   @id @default(cuid())
+  bookId     String
+  categoryId String
+  createdAt  DateTime @default(now())
+
+  // Relations
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  
+  @@unique([bookId, categoryId])
+  @@map("book_categories")
+}
+
+// Inventory Model
+model Inventory {
+  id          String   @id @default(cuid())
+  bookId      String   @unique
+  quantity    Int      @default(0)
+  reserved    Int      @default(0) // items reserved in carts
+  threshold   Int      @default(5)  // low stock threshold
+  lastUpdated DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  
+  @@map("inventory")
+}
+
+// Address Model
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String?  // e.g., "Rumah", "Kantor"
+  recipient    String
+  phone        String
+  address      String
+  city         String
+  province     String
+  postalCode   String
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders       Order[]
+  
+  @@map("addresses")
+}
+
+// Cart Model
+model Cart {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  
+  @@map("carts")
+}
+
+// Cart Item Model
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  bookId    String
+  quantity  Int      @default(1)
+  price     Int      // price at time of adding to cart
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  
+  @@unique([cartId, bookId])
+  @@map("cart_items")
+}
+
+// Order Model
+model Order {
+  id              String       @id @default(cuid())
+  orderNumber     String       @unique
+  userId          String
+  addressId       String
+  subtotal        Int          // in IDR
+  discount        Int          @default(0)
+  shippingCost    Int          @default(0)
+  totalAmount     Int          // in IDR
+  status          OrderStatus  @default(PENDING)
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   PaymentMethod?
+  paymentUrl      String?
+  paidAt          DateTime?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
+  notes           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address         Address      @relation(fields: [addressId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+  payments        Payment[]
+  
+  @@map("orders")
+}
+
+// Order Item Model
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  bookId      String
+  quantity    Int
+  price       Int      // price at time of purchase
+  subtotal    Int      // quantity * price
+  createdAt   DateTime @default(now())
+
+  // Relations
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  
+  @@map("order_items")
+}
+
+// Payment Model
+model Payment {
+  id              String           @id @default(cuid())
+  orderId         String
+  amount          Int              // in IDR
+  method          PaymentMethod
+  transactionId   String?          // from payment gateway
+  status          PaymentStatus    @default(PENDING)
+  paymentUrl      String?
+  paidAt          DateTime?
+  expiresAt       DateTime?
+  metadata        String?          // JSON string for additional data
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  // Relations
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  @@map("payments")
+}
+
+// Review Model
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  rating    Int      // 1-5
+  comment   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, bookId])
+  @@map("reviews")
+}
+
+// Wishlist Model
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, bookId])
+  @@map("wishlists")
+}
+
+// Enums
+enum Role {
+  CUSTOMER
+  ADMIN
+  SUPERADMIN
+}
+
+enum CoverType {
+  SOFTCOVER
+  HARDCOVER
+  EBOOK
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CREDIT_CARD
+  E_WALLET
+  COD // Cash on Delivery
+}
